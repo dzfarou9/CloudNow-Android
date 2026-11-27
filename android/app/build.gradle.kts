@@ -30,10 +30,16 @@ android {
         release {
             // Codemagic supplies the upload keystore through these properties.
             // Local builds keep the debug signing config so they still install.
-            val keystorePath = project.findProperty("opennow.keystore") as String?
-            val storePass = project.findProperty("opennow.storePassword") as String?
-            val keyAliasName = project.findProperty("opennow.keyAlias") as String?
-            val keyPass = project.findProperty("opennow.keyPassword") as String?
+            // Codemagic exports CM_* variables for the keystore configured in
+            // the UI; local overrides use -Popennow.* properties.
+            val keystorePath = System.getenv("CM_KEYSTORE_PATH")
+                ?: project.findProperty("opennow.keystore") as String?
+            val storePass = System.getenv("CM_KEYSTORE_PASSWORD")
+                ?: project.findProperty("opennow.storePassword") as String?
+            val keyAliasName = System.getenv("CM_KEY_ALIAS")
+                ?: project.findProperty("opennow.keyAlias") as String?
+            val keyPass = System.getenv("CM_KEY_PASSWORD")
+                ?: project.findProperty("opennow.keyPassword") as String?
 
             signingConfig = if (keystorePath != null && storePass != null &&
                 keyAliasName != null && keyPass != null
@@ -48,7 +54,10 @@ android {
                 signingConfigs.getByName("debug")
             }
 
+            // AGP 9 can enable resource shrinking by default in release builds;
+            // it requires minifyEnabled, which we deliberately keep off here.
             isMinifyEnabled = false
+            isShrinkResources = false
         }
     }
 
