@@ -1,0 +1,68 @@
+# Codemagic workflow for the OpenNOW Android Flutter app.
+# The Flutter project is at the repository root, so Codemagic's built-in
+# dependency-install step finds pubspec.yaml without a working_directory.
+#
+# Required Codemagic setup for this new repository:
+#   - Add the Android keystore credential named "opennow-release" in
+#     Team settings > codemagic.yaml settings > Code signing identities.
+#   - Scan for codemagic.yaml on the branch and start the "android-apk" workflow.
+
+workflows:
+  android-apk:
+    name: OpenNOW Android APK
+    max_build_duration: 120
+    instance_type: mac_mini_m2
+    environment:
+      flutter: 3.47.7
+      java: 17
+      android_signing:
+        - opennow-release
+      groups:
+        - flutter
+      vars:
+        RUST_MANIFEST: rust/opennow_mobile/Cargo.toml
+        JNI_OUT: android/app/src/main/jniLibs
+      cache_paths:
+        - $PUB_CACHE
+        - $HOME/.cargo/registry
+        - $HOME/.cargo/git
+        - build
+
+    scripts:
+      - name: Install Rust toolchain and Android targets
+        script: |
+          set -e
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable
+          . "$HOME/.cargo/env"
+          rustup target add aarch64-linux-android armv7-linux-android x86_64-linux-android
+          cargo install cargo-ndk --locked
+
+      - name: Resolve Flutter packages
+        script: flutter pub get
+
+      - name: Build the Rust JNI bridge
+        script: |
+          set -e
+          . "$HOME/.cargo/env"
+          cargo ndk \
+            -t arm64-v8a \
+            -t armeabi-v7a \
+            -t x86_64 \
+            -o "$JNI_OUT" \
+            build --release \
+            --manifest-path "$RUST_MANIFEST"
+
+      - name: Verify Dart sources
+        script: dart analyze
+
+      - name: Build release APKs
+        script: flutter build apk --release --split-per-abi
+
+    artifacts:
+      - build/app/outputs/flutter-apk/*.apk
+      - build/app/outputs/mapping/release/mapping.txt
+
+    publishing:
+      scripts:
+        - name: Report artifact location
+          script: echo "APKs are in build/app/outputs/flutter-apk/"
